@@ -388,10 +388,13 @@ function PriceCompare({ a, week }: { a: Article; week: Offer[] }) {
   const [live, setLive] = useState<Offer[] | null>(null)
   const [notes, setNotes] = useState<PriceNote[]>([])
   const [err, setErr] = useState<string | null>(null)
-  const [q, setQ] = useState((a.amazon_product || a.name).split(/[,(/]/)[0].trim().slice(0, 40))
+  const initial = (a.amazon_product || a.name).split(/[,(/]/)[0].trim().slice(0, 40)
+  const [q, setQ] = useState(initial)
+  const [asked, setAsked] = useState(initial)
   const [add, setAdd] = useState(false)
 
   async function run(query = q) {
+    setAsked(query)
     setLive(null)
     setErr(null)
     try {
@@ -412,13 +415,15 @@ function PriceCompare({ a, week }: { a: Article; week: Offer[] }) {
     if (!seen.has(k)) { seen.add(k); rows.push(r) }
   }
   const tagOf = (o: Offer) => (o.kind === 'preis' ? 'Normalpreis' : o.valid_to ? `Angebot bis ${new Date(o.valid_to + 'T12:00').toLocaleDateString('de-DE', { weekday: 'short' })}` : 'Angebot') + (o.source === 'pdf' ? ' · KI' : '')
-  for (const o of [...week, ...(live ?? [])]) {
+  // eigene Preise/Angebote des Artikels nur, solange nach dem Artikel selbst gesucht wird
+  const own = asked === initial
+  for (const o of [...(own ? week : []), ...(live ?? [])]) {
     if (o.price == null || isFuture(o)) continue
     push({ store: o.store, title: o.title, price: o.price, tag: tagOf(o), url: o.url, content: o.unit, base: o.base_price })
   }
-  for (const n of notes) push({ store: n.store, title: n.title || a.name, price: n.price, tag: `selbst notiert ${new Date(n.noted_at).toLocaleDateString('de-DE')}`, content: n.content, noteId: n.id })
-  if (a.amazon_price != null) push({ store: 'Amazon', title: a.amazon_product || a.name, price: a.amazon_price, tag: 'dein Amazon-Preis', content: a.amazon_content ?? a.unit, url: a.amazon_asin ? `https://www.amazon.de/dp/${a.amazon_asin}` : amazonSearchUrl(a) })
-  if (a.rewe_price != null) push({ store: 'Rewe', title: a.rewe_product || a.name, price: a.rewe_price, tag: 'dein Rewe-Preis', content: a.unit, url: reweSearchUrl(a) })
+  if (own) for (const n of notes) push({ store: n.store, title: n.title || a.name, price: n.price, tag: `selbst notiert ${new Date(n.noted_at).toLocaleDateString('de-DE')}`, content: n.content, noteId: n.id })
+  if (own && a.amazon_price != null) push({ store: 'Amazon', title: a.amazon_product || a.name, price: a.amazon_price, tag: 'dein Amazon-Preis', content: a.amazon_content ?? a.unit, url: a.amazon_asin ? `https://www.amazon.de/dp/${a.amazon_asin}` : amazonSearchUrl(a) })
+  if (own && a.rewe_price != null) push({ store: 'Rewe', title: a.rewe_product || a.name, price: a.rewe_price, tag: 'dein Rewe-Preis', content: a.unit, url: reweSearchUrl(a) })
   const { list, label } = compare(rows)
   const best = list.find((r) => r.unit != null)
   const amz = list.find((r) => r.store === 'Amazon')
@@ -433,12 +438,12 @@ function PriceCompare({ a, week }: { a: Article; week: Offer[] }) {
       </form>
       {live == null && <p className="muted small">Frage dm und die Wochenangebote …</p>}
       {err && <p className="error small">{err}</p>}
-      {amz && (
+      {own && amz && (
         <p className={`small ${amzDiff == null || amzDiff <= 10 ? 'ok-text' : 'warn-text'}`}>
           {amz === best ? 'Amazon ist gerade am günstigsten.' : amzDiff != null ? `Amazon ist ${amzDiff} % teurer als das Günstigste (${best!.store}).` : 'Für Amazon fehlt der Packungsinhalt (unten eintragen), sonst kann ich nicht je Einheit vergleichen.'}
         </p>
       )}
-      {!amz && <p className="muted small">Amazon-Preis fehlt noch: <a href={amazonSearchUrl(a)} target="_blank" rel="noreferrer">bei Amazon nachsehen</a> und unten mit „Preis notieren“ eintragen.</p>}
+      {own && !amz && <p className="muted small">Amazon-Preis fehlt noch: <a href={amazonSearchUrl(a)} target="_blank" rel="noreferrer">bei Amazon nachsehen</a> und unten mit „Preis notieren“ eintragen.</p>}
       {live != null && (
         <ul className="rows compare-list">
           {list.slice(0, 25).map((r, i) => (
