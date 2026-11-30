@@ -90,7 +90,7 @@ async function pull() {
     if ((await db.outbox.count()) > 0) return false
     await Promise.all([db.locations.clear(), db.articles.clear(), db.barcodes.clear(), db.stock.clear(), db.shopping.clear(), db.dishes.clear(), db.dishItems.clear()])
     await db.locations.bulkPut(locations as never[])
-    await db.articles.bulkPut(num(articles, ['min_stock', 'reorder_qty', 'amazon_price', 'rewe_price']) as never[])
+    await db.articles.bulkPut(num(articles, ['min_stock', 'pack_size', 'reorder_qty', 'amazon_price', 'rewe_price']) as never[])
     await db.barcodes.bulkPut(barcodes as never[])
     await db.stock.bulkPut(num(stock, ['amount']) as never[])
     await db.shopping.bulkPut(num(shopping, ['amount']) as never[])

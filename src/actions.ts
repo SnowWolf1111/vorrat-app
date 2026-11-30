@@ -256,7 +256,7 @@ export async function updateArticle(id: number, patch: Partial<Article>) {
 
 /** Neuer Katalogartikel – braucht Netz, weil die ID vom Server kommt. */
 export async function createArticle(
-  fields: Pick<Article, 'name' | 'default_location_id' | 'source' | 'unit' | 'category'> & { alt_sources?: string[]; min_stock?: number; reorder_qty?: number; aliases?: string[]; image_url?: string | null },
+  fields: Pick<Article, 'name' | 'default_location_id' | 'source' | 'unit' | 'category'> & { alt_sources?: string[]; min_stock?: number; pack_size?: number; reorder_qty?: number; aliases?: string[]; image_url?: string | null },
 ) {
   const { data, error } = await supabase
     .from('articles')
@@ -264,7 +264,7 @@ export async function createArticle(
     .select('*')
     .single()
   if (error) throw new Error(navigator.onLine ? error.message : 'Neue Artikel brauchen Internet. Bitte später anlegen.')
-  const a = { ...data, min_stock: Number(data.min_stock), reorder_qty: Number(data.reorder_qty) } as Article
+  const a = { ...data, min_stock: Number(data.min_stock), pack_size: Number(data.pack_size ?? 1), reorder_qty: Number(data.reorder_qty) } as Article
   await db.articles.put(a)
   return a
 }

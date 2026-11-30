@@ -73,6 +73,7 @@ export function NewArticle({ data, name: initial, image, onCreated, onCancel }: 
   const [unit, setUnit] = useState('')
   const [category, setCategory] = useState('')
   const [min, setMin] = useState(0)
+  const [packSize, setPackSize] = useState(1)
   const [busy, setBusy] = useState(false)
 
   async function save() {
@@ -86,6 +87,7 @@ export function NewArticle({ data, name: initial, image, onCreated, onCancel }: 
         unit: unit.trim() || null,
         category: category.trim() || null,
         min_stock: min,
+        pack_size: packSize,
         // Produktfoto kommt automatisch über den Barcode; ohne Barcode ein KI-Bild
         image_url: image ? null : undefined,
       })
@@ -114,6 +116,10 @@ export function NewArticle({ data, name: initial, image, onCreated, onCancel }: 
           <input value={category} onChange={(e) => setCategory(e.target.value)} list="cats" placeholder="z. B. TK" />
           <datalist id="cats">{categories(data).map((c) => <option key={c} value={c} />)}</datalist>
         </label>
+      </div>
+      <div className="field inline">
+        <span className="field-label">Stück pro Packung</span>
+        <Stepper value={packSize} onChange={(v) => setPackSize(Math.max(1, v))} min={1} />
       </div>
       <div className="field">
         <span className="field-label">Lagerort</span>

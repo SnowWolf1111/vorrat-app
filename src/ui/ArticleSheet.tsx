@@ -280,6 +280,10 @@ function Settings({ article: a, data, onDeleted }: { article: Article; data: Dat
         <span className="field-label">Mindestbestand</span>
         <Stepper value={a.min_stock} onChange={(v) => set({ min_stock: v })} />
       </div>
+      <div className="field inline">
+        <span className="field-label">Stück pro Packung</span>
+        <Stepper value={a.pack_size ?? 1} onChange={(v) => set({ pack_size: Math.max(1, v) })} min={1} />
+      </div>
       <span className="hint">Fällt der Bestand unter den Mindestbestand, kommt genau die fehlende Menge auf die Einkaufsliste (z. B. Mindestbestand 3, da 1 → 2 kaufen).</span>
       <div className="field">
         <span className="field-label">Kauf bei</span>

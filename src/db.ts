@@ -17,6 +17,7 @@ export type Article = {
   default_location_id: number | null
   unit: string | null
   min_stock: number
+  pack_size?: number
   reorder_qty: number
   source: Source | null
   alt_sources?: string[]

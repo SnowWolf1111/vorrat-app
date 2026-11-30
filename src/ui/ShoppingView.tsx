@@ -174,7 +174,7 @@ function ShopRow({ row: { item, article, price, deal }, data, onOpen, onStockIn 
       <button className="row" onClick={() => article && onOpen(article)} disabled={!article}>
         <span className="row-main">
           <span className="row-title">
-            {fmtAmount(item.amount)}× {article?.name ?? item.free_text}
+            {article && (article.pack_size ?? 1) > 1 ? `${fmtAmount(item.amount)} Pck.` : `${fmtAmount(item.amount)}×`} {article?.name ?? item.free_text}{article && (article.pack_size ?? 1) > 1 && <small> (je {fmtAmount(article.pack_size!)} Stück)</small>}
           </span>
           <span className="row-sub">
             {item.carted_at && !isDone && <span className="pill cart">im Warenkorb</span>}

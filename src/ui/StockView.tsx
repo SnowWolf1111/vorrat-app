@@ -177,7 +177,7 @@ export function StockView({ data, onOpen }: { data: Data; onOpen: (a: Article) =
                 <li key={s.article.id}>
                   <button className={`tile ${amount <= 0 ? 'empty-row' : ''}`} onClick={() => onOpen(s.article)}>
                     <Thumb src={articleImage(s.article, data)} name={s.article.name} size={64} />
-                    <span className={`tile-amount ${s.belowMin ? 'low' : ''}`}>{fmtAmount(amount)}</span>
+                    <span className={`tile-amount ${s.belowMin ? 'low' : ''}`}>{fmtAmount(amount)}{(s.article.pack_size ?? 1) > 1 && <small> ≈ {fmtAmount(Math.round((amount / s.article.pack_size!) * 10) / 10)} Pck.</small>}</span>
                     <span className="tile-title">{s.article.name}</span>
                     {s.nextBestBefore && <span className={`pill ${mhdState(s.nextBestBefore)}`}>{mhdLabel(s.nextBestBefore)}</span>}
                     {openShop.get(s.article.id)?.carted_at ? <span className="pill cart">im Warenkorb</span> : openShop.get(s.article.id)?.origin === 'bald_leer' && <span className="pill soon">bald leer</span>}
@@ -205,7 +205,7 @@ export function StockView({ data, onOpen }: { data: Data; onOpen: (a: Article) =
                           {!s.belowMin && !s.nextBestBefore && !shop && (s.article.unit ?? '')}
                         </span>
                       </span>
-                      <span className={`row-amount ${s.belowMin ? 'low' : ''}`}>{fmtAmount(amount)}</span>
+                      <span className={`row-amount ${s.belowMin ? 'low' : ''}`}>{fmtAmount(amount)}{(s.article.pack_size ?? 1) > 1 && <small> ≈ {fmtAmount(Math.round((amount / s.article.pack_size!) * 10) / 10)} Pck.</small>}</span>
                     </button>
                   </li>
                 )

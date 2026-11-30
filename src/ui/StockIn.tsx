@@ -33,6 +33,7 @@ export function StockInSheet({ req, data, onClose, onDone }: { req: StockInReque
 function StockInForm({ req, data, onDone }: { req: StockInRequest; data: Data; onDone: () => void }) {
   const { article } = req
   const toast = useToast()
+  const ps = article.pack_size && article.pack_size > 1 ? article.pack_size : 1
   const [amount, setAmount] = useState(req.amount ?? 1)
   const [mhdText, setMhdText] = useState('')
   const [mhd, setMhd] = useState<string | null>(null)
@@ -46,9 +47,9 @@ function StockInForm({ req, data, onDone }: { req: StockInRequest; data: Data; o
 
   async function save() {
     if (amount <= 0) return
-    await addStock(article, amount, loc, bestBefore, { ean: req.ean, variant: variant || null })
+    await addStock(article, amount * ps, loc, bestBefore, { ean: req.ean, variant: variant || null })
     vibrate()
-    toast(<>+{amount} {article.name} → {data.locationById.get(loc)?.name}</>, 'ok')
+    toast(<>+{amount * ps} {article.name} → {data.locationById.get(loc)?.name}</>, 'ok')
     onDone()
   }
 
@@ -72,10 +73,11 @@ function StockInForm({ req, data, onDone }: { req: StockInRequest; data: Data; o
   return (
     <div className="form">
       <div className="field">
-        <span className="field-label">Menge{article.unit ? ` (${article.unit})` : ''}</span>
+        <span className="field-label">{ps > 1 ? 'Packungen' : `Menge${article.unit ? ` (${article.unit})` : ''}`}</span>
         <div className="amount-row">
           <Stepper value={amount} onChange={setAmount} min={0} big />
         </div>
+        {ps > 1 && <div className="hint">{amount} {amount === 1 ? 'Packung' : 'Packungen'} = {amount * ps} Stück</div>}
         <div className="chips">
           {AMOUNTS.map((n) => (
             <button key={n} type="button" className={`chip ${amount === n ? 'on' : ''}`} onClick={() => setAmount(n)}>{n}</button>
@@ -153,7 +155,7 @@ function StockInForm({ req, data, onDone }: { req: StockInRequest; data: Data; o
       </div>
 
       <button className="primary" onClick={save} disabled={amount <= 0 || (!!mhdText && !parsed && !mhd)}>
-        {amount > 0 ? `${amount}× einlagern` : 'Einlagern'}
+        {amount > 0 ? (ps > 1 ? `${amount} Pck. (${amount * ps} Stück) einlagern` : `${amount}× einlagern`) : 'Einlagern'}
       </button>
     </div>
   )

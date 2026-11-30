@@ -79,9 +79,10 @@ export function useData(): Data {
   }
 }
 
-/** Wie viel nachkaufen? Immer bis zum Mindestbestand auffüllen (mindestens 1). */
-export function needQty(a: Pick<Article, 'min_stock'>, have: number) {
-  return Math.max(1, Math.ceil((a.min_stock ?? 0) - have))
+/** Wie viele Packungen nachkaufen? Bis zum Mindestbestand (in Stück), ganze Packungen, mindestens 1. */
+export function needQty(a: Pick<Article, 'min_stock'> & { pack_size?: number }, have: number) {
+  const ps = a.pack_size && a.pack_size > 1 ? a.pack_size : 1
+  return Math.max(1, Math.ceil(((a.min_stock ?? 0) - have) / ps))
 }
 
 export function articlePrice(a: Article, source = a.source) {
