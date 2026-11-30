@@ -31,6 +31,14 @@ const fits = (ws: string[], title: string) => {
   return ws.length > 0 && ws.every((w) => new RegExp(`(^|[^a-z])${stem(w)}`).test(t))
 }
 
+/** Wörter, die aus einem Produkt ein anderes machen ("feuchtes Toilettenpapier", "Hackfleisch-Gewürz") – wie in der App (src/offers.ts). */
+const VARIANTS = ["feucht", "baby", "hunde", "katze", "vegan", "veggie", "vegetar", "plant based", "fleischersatz", "spielzeug",
+  "gewurz", "wurzer", "wurzmischung", "sauce", "sosse", "dressing", "aroma", "halter", "spender", "zubehor", "ersatz", "snack", "riegel", "futter", "aufstrich", "tucher"]
+const variantClash = (wanted: string, title: string) => {
+  const w = norm(wanted), t = norm(title)
+  return VARIANTS.some((v) => t.includes(v) && !w.includes(v))
+}
+
 type Sb = ReturnType<typeof createClient>
 
 // ======================= dm: Preischeck für eigene Artikel =======================
@@ -76,6 +84,7 @@ async function runDm(sb: Sb) {
       const special = /baby|kinder|hipp|portionierer/.test(norm(a.name))
       const hits = res.filter((p: { title: string }) => alts.some((w) => fits(w, p.title)))
         .filter((p: { title: string }) => special || !/ab dem \d+\. monat|ab \d+ jahren|\bbaby|babylove|hipp\b|portionierer|alete|bebivita/i.test(p.title))
+        .filter((p: { title: string }) => !variantClash([a.name, ...((a.aliases ?? []) as string[])].join(" "), p.title))
         .sort((x: { price: number }, y: { price: number }) => x.price - y.price).slice(0, 3)
       const { data: prev } = await sb.from('offers').select('title,price,old_price').eq('store', 'dm').eq('source', 'preischeck').eq('article_id', a.id)
       const before = new Map<string, { price: number; old: number | null }>()

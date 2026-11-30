@@ -82,17 +82,31 @@ const GENERIC = new Set(['packung', 'beutel', 'flasche', 'dose', 'glas', 'tk', '
 const words = (s: string) => normalize(s).split(/[^a-z0-9]+/).filter((w) => w.length >= 3 && !GENERIC.has(w))
 const stem = (w: string) => (w.length > 5 ? w.replace(/(en|er|n|s|e)$/, '') : w)
 
+/**
+ * Wörter, die aus einem Produkt ein anderes machen ("feuchtes Toilettenpapier", "Hackfleisch-Gewürz",
+ * "Rigatoni in Tomatensauce", "Katzen-Snack"). Kommen sie im Angebot vor, aber nicht beim Artikel/Suchbegriff, passt es nicht.
+ */
+const VARIANTS = ['feucht', 'baby', 'hunde', 'katze', 'vegan', 'veggie', 'vegetar', 'plant based', 'fleischersatz', 'spielzeug',
+  'gewurz', 'wurzer', 'wurzmischung', 'sauce', 'sosse', 'dressing', 'aroma', 'halter', 'spender', 'zubehor', 'ersatz', 'snack', 'riegel', 'futter', 'aufstrich', 'tucher']
+export function variantClash(wanted: string, title: string) {
+  const w = normalize(wanted)
+  const t = normalize(title)
+  return VARIANTS.some((v) => t.includes(v) && !w.includes(v))
+}
+
 /** Passt ein Angebot zu einem Artikel? Alle Wörter eines Namens (oder Alias) müssen vorkommen, Synonyme zählen. */
 export function offerMatches(a: Article, o: Offer) {
   const text = normalize(`${o.title} ${o.subtitle ?? ''}`)
   const names = [...a.name.split(/\s*[/,(]\s*/), ...(a.aliases ?? [])].map(words).filter((w) => w.length)
   // nur am Wortanfang zählen ("Pommes" soll nicht "Pommersche" finden), keine Mini-Synonyme wie "ol"
   const hit = (x: string) => x.length >= 3 && new RegExp(`(^|[^a-z])${stem(x)}(?![a-z]{4,})`).test(text)
+  if (variantClash([a.name, ...(a.aliases ?? [])].join(' '), `${o.title} ${o.subtitle ?? ''}`)) return false
   return names.some((ws) => ws.every((w) => synGroup(w).some(hit)))
 }
 
 export function offersFor(a: Article, offers: Offer[]) {
-  return offers.filter((o) => (o.article_id != null ? o.article_id === a.id : offerMatches(a, o))).sort((x, y) => (x.price ?? 99) - (y.price ?? 99))
+  const wanted = [a.name, ...(a.aliases ?? [])].join(' ')
+  return offers.filter((o) => (o.article_id != null ? o.article_id === a.id && !variantClash(wanted, o.title) : offerMatches(a, o))).sort((x, y) => (x.price ?? 99) - (y.price ?? 99))
 }
 
 /** Artikel, die gerade gebraucht werden: Einkaufsliste, bald leer, unter Mindestbestand. */

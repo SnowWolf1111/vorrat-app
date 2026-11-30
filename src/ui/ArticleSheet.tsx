@@ -6,7 +6,7 @@ import { fmtAmount, fmtDate, fmtEur, mhdLabel, mhdState, parseMhd, vibrate } fro
 import { Icon, Sheet, Stepper, Thumb, useToast } from './common'
 import { categories } from './ArticlePicker'
 import { amazonSearchUrl, extractAsin, reweSearchUrl } from '../shops'
-import { isFuture, offersFor, searchOffers, useOffers, type Offer } from '../offers'
+import { isFuture, offersFor, searchOffers, useOffers, variantClash, type Offer } from '../offers'
 import { compare, unitText, type PriceRow } from '../prices'
 import { addNote, deleteNote, loadNotes, type PriceNote } from '../priceNotes'
 import { OfferCard } from './OffersView'
@@ -411,8 +411,10 @@ function PriceCompare({ a, week }: { a: Article; week: Offer[] }) {
   const tagOf = (o: Offer) => (o.kind === 'preis' ? 'Normalpreis' : o.valid_to ? `Angebot bis ${new Date(o.valid_to + 'T12:00').toLocaleDateString('de-DE', { weekday: 'short' })}` : 'Angebot') + (o.source === 'pdf' ? ' · KI' : '')
   // eigene Preise/Angebote des Artikels nur, solange nach dem Artikel selbst gesucht wird
   const own = asked === initial
+  // "feuchtes Toilettenpapier", "Pommes-Gewürz" usw. aussortieren, wenn nicht danach gesucht wurde
+  const wanted = own ? `${asked} ${a.name} ${(a.aliases ?? []).join(' ')}` : asked
   for (const o of [...(own ? week : []), ...(live ?? [])]) {
-    if (o.price == null || isFuture(o)) continue
+    if (o.price == null || isFuture(o) || variantClash(wanted, o.title)) continue
     push({ store: o.store, title: o.title, price: o.price, tag: tagOf(o), url: o.url, content: o.unit, base: o.base_price })
   }
   if (own) for (const n of notes) push({ store: n.store, title: n.title || a.name, price: n.price, tag: `selbst notiert ${new Date(n.noted_at).toLocaleDateString('de-DE')}`, content: n.content, noteId: n.id })

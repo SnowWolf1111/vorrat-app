@@ -5,7 +5,7 @@ import type { Data } from '../data'
 import { normalize } from '../data'
 import { addShopping } from '../actions'
 import { fmtEur } from '../format'
-import { STORES, applyPrefs, discountLabel, getPrefs, isFuture, loadOffers, neededArticles, offersFor, savePrefs, searchOffers, useOffers, type Offer, type OfferPrefs } from '../offers'
+import { STORES, variantClash, applyPrefs, discountLabel, getPrefs, isFuture, loadOffers, neededArticles, offersFor, savePrefs, searchOffers, useOffers, type Offer, type OfferPrefs } from '../offers'
 import { Icon, Thumb, useToast } from './common'
 
 const fmtDay = (d: string | null) => (d ? new Date(d + 'T12:00').toLocaleDateString('de-DE', { weekday: 'short', day: '2-digit', month: '2-digit' }) : '')
@@ -133,7 +133,7 @@ export function OffersView({ data, onOpen }: { data: Data; onOpen: (a: Article) 
           <h3>Live-Preise für „{live.q}“</h3>
           {Object.entries(live.errors).map(([k, v]) => <p key={k} className="muted small">{k}: gerade nicht erreichbar ({v})</p>)}
           {live.results.length === 0 ? <p className="muted">Nichts gefunden.</p> : (
-            <ul className="rows card-list">{applyPrefs(live.results, prefs).sort((a, b) => (a.price ?? 99) - (b.price ?? 99)).map((o, i) => <OfferCard key={i} o={o} />)}</ul>
+            <ul className="rows card-list">{applyPrefs(live.results, prefs).filter((o) => !variantClash(live.q, o.title)).sort((a, b) => (a.price ?? 99) - (b.price ?? 99)).map((o, i) => <OfferCard key={i} o={o} />)}</ul>
           )}
         </section>
       )}
