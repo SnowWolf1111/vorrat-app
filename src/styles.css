@@ -454,3 +454,31 @@ button.wide { width: 100%; margin-top: 8px; }
 .store-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
 .store-list li { display: flex; flex-direction: column; }
 .store-list label, label.check-line { display: flex; gap: 8px; align-items: center; }
+
+/* Läden-Auswahl "Kauf bei" (viele Läden) */
+.seg.stores button { flex: 0 0 auto; padding: 8px 11px; font-size: 13px; }
+.square.accent { color: var(--accent); border-color: var(--accent); }
+.store-dot.egal { background: var(--accent); }
+.store-dot.kaufland { background: #e10915; }
+.store-dot.lidl { background: #0050aa; }
+.store-dot.aldisud { background: #00005f; }
+.store-dot.penny { background: #cd1414; }
+.store-dot.norma { background: #e30613; }
+.store-dot.netto { background: #ffd500; }
+.store-dot.edeka { background: #1d4f91; }
+.store-dot.dm { background: #002878; }
+.store-dot.rossmann { background: #c3002f; }
+
+/* Preisvergleich */
+.price-compare { display: grid; gap: 8px; }
+.price-compare h4 { display: flex; align-items: center; gap: 6px; margin: 4px 0 0; }
+.compare-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.compare-list li { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 12px; background: var(--surface); border: 1px solid var(--line); }
+.compare-list li.best { border-color: var(--accent); background: var(--accent-soft); }
+.compare-text { display: grid; min-width: 0; }
+.compare-text .small:first-child { overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.compare-price { display: grid; text-align: right; white-space: nowrap; }
+.note-form { padding: 10px; border-radius: 12px; border: 1px dashed var(--line); }
+.ai-key { display: grid; gap: 6px; margin-top: 10px; }
+.ai-key .steps { margin: 0; padding-left: 18px; }
+.ai-key input { padding: 10px 12px; border-radius: 12px; border: 1px solid var(--line); background: var(--surface); color: var(--text); min-width: 0; }

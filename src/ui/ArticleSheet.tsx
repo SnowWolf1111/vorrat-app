@@ -1,12 +1,14 @@
-import { useState } from 'react'
-import { SOURCES, type Article, type Source, type StockEntry } from '../db'
-import { amazonMarkup, articleImage, entryImage, entryVariant, type Data } from '../data'
+import { useEffect, useState } from 'react'
+import { SOURCES, srcLabel, type Article, type Source, type StockEntry } from '../db'
+import { amazonMarkup, articleImage, entryImage, entryVariant, normalize, type Data } from '../data'
 import { addShopping, consume, consumeEntry, deleteShopping, markRunningLow, removeBarcode, updateArticle, updateEntry } from '../actions'
 import { fmtAmount, fmtDate, fmtEur, mhdLabel, mhdState, parseMhd, vibrate } from '../format'
 import { Icon, Sheet, Stepper, Thumb, useToast } from './common'
 import { categories } from './ArticlePicker'
 import { amazonSearchUrl, extractAsin, reweSearchUrl } from '../shops'
-import { offersFor, searchOffers, useOffers, type Offer } from '../offers'
+import { isFuture, offersFor, searchOffers, useOffers, type Offer } from '../offers'
+import { compare, unitText, type PriceRow } from '../prices'
+import { addNote, deleteNote, loadNotes, type PriceNote } from '../priceNotes'
 import { OfferCard } from './OffersView'
 
 export function ArticleSheet({ articleId, data, onClose, onStockIn }: { articleId: number | null; data: Data; onClose: () => void; onStockIn: (a: Article) => void }) {
@@ -130,7 +132,7 @@ function Detail({ article: a, data, onStockIn, onClose }: { article: Article; da
       )}
 
       <div className="info-grid">
-        <div><span>Kauf bei</span><b>{a.source ?? '—'}</b></div>
+        <div><span>Kauf bei</span><b>{srcLabel(a.source)}</b></div>
         <a href={reweSearchUrl(a)} target="_blank" rel="noreferrer"><span>Rewe ↗</span><b>{a.rewe_price != null ? fmtEur(a.rewe_price) : 'suchen'}</b></a>
         <a href={a.amazon_asin ? `https://www.amazon.de/dp/${a.amazon_asin}` : amazonSearchUrl(a)} target="_blank" rel="noreferrer">
           <span>Amazon ↗</span>
@@ -226,6 +228,7 @@ function Settings({ article: a, data, onDeleted }: { article: Article; data: Dat
     amazon_product: a.amazon_product ?? '',
     rewe_product: a.rewe_product ?? '',
     amazon_price: a.amazon_price != null ? String(a.amazon_price).replace('.', ',') : '',
+    amazon_content: a.amazon_content ?? '',
     rewe_price: a.rewe_price != null ? String(a.rewe_price).replace('.', ',') : '',
     note: a.note ?? '',
     aliases: (a.aliases ?? []).join(', '),
@@ -245,6 +248,7 @@ function Settings({ article: a, data, onDeleted }: { article: Article; data: Dat
       amazon_product: f.amazon_product.trim() || null,
       rewe_product: f.rewe_product.trim() || null,
       amazon_price: price(f.amazon_price),
+      amazon_content: f.amazon_content.trim() || null,
       rewe_price: price(f.rewe_price),
       note: f.note.trim() || null,
       aliases: f.aliases.split(',').map((x) => x.trim()).filter(Boolean),
@@ -281,9 +285,9 @@ function Settings({ article: a, data, onDeleted }: { article: Article; data: Dat
       </div>
       <div className="field">
         <span className="field-label">Kauf bei</span>
-        <div className="seg">
+        <div className="seg stores">
           {SOURCES.map((s: Source) => (
-            <button key={s} className={a.source === s ? 'on' : ''} onClick={() => set({ source: s })}>{s}</button>
+            <button key={s} className={a.source === s ? 'on' : ''} onClick={() => set({ source: s })}>{srcLabel(s)}</button>
           ))}
         </div>
       </div>
@@ -309,6 +313,7 @@ function Settings({ article: a, data, onDeleted }: { article: Article; data: Dat
       </div>
       <label className="field"><span className="field-label">Rewe-Produkt (für die Suche)</span><input {...txt('rewe_product')} /></label>
       <label className="field"><span className="field-label">Amazon-Produkt (für die Suche)</span><input {...txt('amazon_product')} /></label>
+      <label className="field"><span className="field-label">Amazon-Packungsinhalt (für den Preisvergleich)</span><input {...txt('amazon_content')} placeholder="z. B. 24x150 Blatt, 6x500 g" /></label>
       <label className="field">
         <span className="field-label">Andere Namen (für Sprachbefehle, mit Komma)</span>
         <input {...txt('aliases')} placeholder="z. B. Nuggets, Chicken" />
@@ -362,16 +367,134 @@ function Settings({ article: a, data, onDeleted }: { article: Article; data: Dat
 
 function ArticleOffers({ a }: { a: Article }) {
   const offers = useOffers()
+  const week = offers ? offersFor(a, offers) : []
+  const [cmp, setCmp] = useState(false)
+  return (
+    <div className="article-offers">
+      {week.length > 0 && !cmp && (
+        <>
+          <h4><Icon.tag /> Im Angebot</h4>
+          <ul className="rows card-list">{week.slice(0, 4).map((o, i) => <OfferCard key={o.id ?? i} o={o} article={a} />)}</ul>
+        </>
+      )}
+      {cmp ? <PriceCompare a={a} week={week} /> : <button className="secondary wide" onClick={() => setCmp(true)}><Icon.tag /> Wo ist es am günstigsten?</button>}
+    </div>
+  )
+}
+
+/** Preisvergleich: dm live, alle Wochenangebote, eigene Preise, Amazon – nach Preis je Einheit sortiert. */
+function PriceCompare({ a, week }: { a: Article; week: Offer[] }) {
+  const toast = useToast()
   const [live, setLive] = useState<Offer[] | null>(null)
+  const [notes, setNotes] = useState<PriceNote[]>([])
+  const [err, setErr] = useState<string | null>(null)
+  const [q, setQ] = useState((a.amazon_product || a.name).split(/[,(/]/)[0].trim().slice(0, 40))
+  const [add, setAdd] = useState(false)
+
+  async function run(query = q) {
+    setLive(null)
+    setErr(null)
+    try {
+      const [res, n] = await Promise.all([searchOffers(query), loadNotes(a.id).catch(() => [] as PriceNote[])])
+      setLive(res.results)
+      setNotes(n)
+    } catch (e) {
+      setErr((e as Error).message)
+      setLive([])
+    }
+  }
+  useEffect(() => { run() }, []) // eslint-disable-line react-hooks/exhaustive-deps
+
+  const rows: PriceRow[] = []
+  const seen = new Set<string>()
+  const push = (r: PriceRow) => {
+    const k = `${r.store}|${r.title}|${r.price}`
+    if (!seen.has(k)) { seen.add(k); rows.push(r) }
+  }
+  const tagOf = (o: Offer) => (o.kind === 'preis' ? 'Normalpreis' : o.valid_to ? `Angebot bis ${new Date(o.valid_to + 'T12:00').toLocaleDateString('de-DE', { weekday: 'short' })}` : 'Angebot') + (o.source === 'pdf' ? ' · KI' : '')
+  for (const o of [...week, ...(live ?? [])]) {
+    if (o.price == null || isFuture(o)) continue
+    push({ store: o.store, title: o.title, price: o.price, tag: tagOf(o), url: o.url, content: o.unit, base: o.base_price })
+  }
+  for (const n of notes) push({ store: n.store, title: n.title || a.name, price: n.price, tag: `selbst notiert ${new Date(n.noted_at).toLocaleDateString('de-DE')}`, content: n.content, noteId: n.id })
+  if (a.amazon_price != null) push({ store: 'Amazon', title: a.amazon_product || a.name, price: a.amazon_price, tag: 'dein Amazon-Preis', content: a.amazon_content ?? a.unit, url: a.amazon_asin ? `https://www.amazon.de/dp/${a.amazon_asin}` : amazonSearchUrl(a) })
+  if (a.rewe_price != null) push({ store: 'Rewe', title: a.rewe_product || a.name, price: a.rewe_price, tag: 'dein Rewe-Preis', content: a.unit, url: reweSearchUrl(a) })
+  const { list, label } = compare(rows)
+  const best = list.find((r) => r.unit != null)
+  const amz = list.find((r) => r.store === 'Amazon')
+  const amzDiff = amz?.unit != null && best?.unit != null && amz !== best ? Math.round((amz.unit / best.unit - 1) * 100) : null
+
+  return (
+    <div className="price-compare">
+      <h4><Icon.tag /> Preisvergleich {label && <span className="muted small">je {label}</span>}</h4>
+      <form className="search" onSubmit={(e) => { e.preventDefault(); run() }}>
+        <input value={q} onChange={(e) => setQ(e.target.value)} aria-label="Suchbegriff" />
+        <button className="icon-btn" aria-label="Neu suchen"><Icon.search /></button>
+      </form>
+      {live == null && <p className="muted small">Frage dm und die Wochenangebote …</p>}
+      {err && <p className="error small">{err}</p>}
+      {amz && (
+        <p className={`small ${amzDiff == null || amzDiff <= 10 ? 'ok-text' : 'warn-text'}`}>
+          {amz === best ? 'Amazon ist gerade am günstigsten.' : amzDiff != null ? `Amazon ist ${amzDiff} % teurer als das Günstigste (${best!.store}).` : 'Für Amazon fehlt der Packungsinhalt (unten eintragen), sonst kann ich nicht je Einheit vergleichen.'}
+        </p>
+      )}
+      {!amz && <p className="muted small">Amazon-Preis fehlt noch: <a href={amazonSearchUrl(a)} target="_blank" rel="noreferrer">bei Amazon nachsehen</a> und unten mit „Preis notieren“ eintragen.</p>}
+      {live != null && (
+        <ul className="rows compare-list">
+          {list.slice(0, 25).map((r, i) => (
+            <li key={i} className={r === best ? 'best' : ''}>
+              <span className={`pill store-${normalize(r.store)}`}>{r.store}</span>
+              <span className="grow compare-text">
+                <span className="small">{r.title}</span>
+                <span className="muted small">{r.tag}{r.content && !r.title.includes(r.content) ? ` · ${r.content}` : ''}</span>
+              </span>
+              <span className="compare-price">
+                <b>{fmtEur(r.price)}</b>
+                <span className="small">{unitText(r) || '–'}</span>
+              </span>
+              {r.noteId ? (
+                <button className="icon-btn" aria-label="Notiz löschen" onClick={async () => { await deleteNote(r.noteId!); setNotes(notes.filter((x) => x.id !== r.noteId)) }}><Icon.trash /></button>
+              ) : r.url ? <a className="icon-btn" href={r.url} target="_blank" rel="noreferrer" aria-label="Ansehen">↗</a> : <span className="icon-btn" />}
+            </li>
+          ))}
+        </ul>
+      )}
+      <p className="muted small">Normalpreise zeigt nur dm offen. Lidl, Aldi, Kaufland &amp; Co. veröffentlichen nur ihre Angebote – Preise, die du im Laden oder bei Amazon siehst, kannst du hier notieren.</p>
+      {add ? (
+        <NoteForm
+          a={a}
+          onDone={async (saved) => {
+            setAdd(false)
+            if (saved) {
+              toast('Preis gemerkt', 'ok')
+              setNotes(await loadNotes(a.id).catch(() => notes))
+            }
+          }}
+        />
+      ) : <button className="secondary wide" onClick={() => setAdd(true)}><Icon.plus /> Preis notieren</button>}
+    </div>
+  )
+}
+
+function NoteForm({ a, onDone }: { a: Article; onDone: (saved: boolean) => void }) {
+  const [store, setStore] = useState<string>('Amazon')
+  const [price, setPrice] = useState('')
+  const [content, setContent] = useState(store === 'Amazon' ? a.amazon_content ?? '' : '')
+  const [title, setTitle] = useState('')
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string | null>(null)
-  const week = offers ? offersFor(a, offers) : []
-  async function check() {
+  const p = Number(price.replace(',', '.'))
+  async function save() {
     setBusy(true)
     setErr(null)
     try {
-      const q = a.amazon_product || a.rewe_product || a.name
-      setLive((await searchOffers(q.split(/[,(]/)[0].slice(0, 40))).results.filter((o) => !week.some((w) => w.id != null && w.id === o.id)))
+      if (store === 'Amazon') {
+        // Amazon-Preis gehört zum Artikel (wird auch für die Einkaufsliste genutzt)
+        await updateArticle(a.id, { amazon_price: p, amazon_content: content.trim() || null, ...(title.trim() ? { amazon_product: title.trim() } : {}) })
+      } else {
+        await addNote({ article_id: a.id, store, price: p, content: content.trim() || null, title: title.trim() || null })
+      }
+      onDone(true)
     } catch (e) {
       setErr((e as Error).message)
     } finally {
@@ -379,16 +502,22 @@ function ArticleOffers({ a }: { a: Article }) {
     }
   }
   return (
-    <div className="article-offers">
-      {week.length > 0 && (
-        <>
-          <h4><Icon.tag /> Im Angebot</h4>
-          <ul className="rows card-list">{week.slice(0, 4).map((o, i) => <OfferCard key={o.id ?? i} o={o} article={a} />)}</ul>
-        </>
-      )}
-      {live && (live.length ? <ul className="rows card-list">{[...live].sort((x, y) => (x.price ?? 99) - (y.price ?? 99)).slice(0, 8).map((o, i) => <OfferCard key={i} o={o} article={a} />)}</ul> : <p className="muted small">Live nichts Passendes gefunden.</p>)}
+    <div className="form compact note-form">
+      <div className="seg stores">
+        {SOURCES.filter((s) => s !== 'Egal' && s !== 'Vor Ort').map((s) => (
+          <button key={s} type="button" className={store === s ? 'on' : ''} onClick={() => { setStore(s); if (s === 'Amazon') setContent(a.amazon_content ?? '') }}>{s}</button>
+        ))}
+      </div>
+      <div className="two-col">
+        <label className="field"><span className="field-label">Preis €</span><input inputMode="decimal" value={price} onChange={(e) => setPrice(e.target.value)} placeholder="z. B. 9,99" /></label>
+        <label className="field"><span className="field-label">Inhalt</span><input value={content} onChange={(e) => setContent(e.target.value)} placeholder="24x150 Blatt, 500 g …" /></label>
+      </div>
+      <label className="field"><span className="field-label">Produkt (optional)</span><input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="z. B. Marke / Eigenmarke" /></label>
       {err && <p className="error small">{err}</p>}
-      {!live && <button className="secondary wide" onClick={check} disabled={busy}><Icon.tag /> {busy ? "Frage Läden …" : "Preise prüfen (live)"}</button>}
+      <div className="btn-row">
+        <button className="secondary" onClick={() => onDone(false)}>Abbrechen</button>
+        <button className="primary" disabled={busy || !(p > 0)} onClick={save}>{busy ? 'Speichere …' : 'Merken'}</button>
+      </div>
     </div>
   )
 }

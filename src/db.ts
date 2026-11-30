@@ -2,8 +2,10 @@ import Dexie, { type Table } from 'dexie'
 
 // Lokale Kopie der Supabase-Daten (offline nutzbar) + Warteschlange für Änderungen
 
-export type Source = 'Amazon' | 'Rewe' | 'Metro' | 'Vor Ort'
-export const SOURCES: Source[] = ['Rewe', 'Amazon', 'Metro', 'Vor Ort']
+export type Source = 'Egal' | 'Rewe' | 'Amazon' | 'Metro' | 'Kaufland' | 'Lidl' | 'Aldi Süd' | 'Penny' | 'Norma' | 'Netto' | 'Edeka' | 'dm' | 'Rossmann' | 'Vor Ort'
+export const SOURCES: Source[] = ['Egal', 'Rewe', 'Amazon', 'Kaufland', 'Lidl', 'Aldi Süd', 'Penny', 'Norma', 'Netto', 'Edeka', 'dm', 'Rossmann', 'Metro', 'Vor Ort']
+/** Anzeigename ("Egal" -> "Egal wo") */
+export const srcLabel = (s: Source | null | undefined) => (s === 'Egal' ? 'Egal wo' : s ?? '—')
 
 export type Location = { id: number; name: string; is_frozen: boolean; sort: number }
 
@@ -20,6 +22,7 @@ export type Article = {
   amazon_asin: string | null
   amazon_product: string | null
   amazon_price: number | null
+  amazon_content?: string | null
   rewe_product: string | null
   rewe_price: number | null
   local_ref: string | null

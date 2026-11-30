@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import type { Article, Source } from '../db'
-import { SOURCES } from '../db'
+import { SOURCES, srcLabel } from '../db'
 import { articleImage, searchArticles, type Data } from '../data'
 import { createArticle } from '../actions'
 import { fmtAmount } from '../format'
@@ -65,11 +65,11 @@ export function categories(data: Data) {
   return [...new Set(data.articles.map((a) => a.category).filter(Boolean) as string[])].sort((a, b) => a.localeCompare(b, 'de'))
 }
 
-function NewArticle({ data, name: initial, image, onCreated, onCancel }: { data: Data; name: string; image: string | null; onCreated: (a: Article) => void; onCancel: () => void }) {
+export function NewArticle({ data, name: initial, image, onCreated, onCancel }: { data: Data; name: string; image: string | null; onCreated: (a: Article) => void; onCancel: () => void }) {
   const toast = useToast()
   const [name, setName] = useState(initial)
   const [loc, setLoc] = useState<number>(data.locations.find((l) => l.name === 'Vorratsschrank')?.id ?? data.locations[0]?.id)
-  const [source, setSource] = useState<Source>('Rewe')
+  const [source, setSource] = useState<Source>('Egal')
   const [unit, setUnit] = useState('')
   const [category, setCategory] = useState('')
   const [min, setMin] = useState(0)
@@ -124,9 +124,9 @@ function NewArticle({ data, name: initial, image, onCreated, onCancel }: { data:
       </div>
       <div className="field">
         <span className="field-label">Kauf bei</span>
-        <div className="seg">
+        <div className="seg stores">
           {SOURCES.map((s) => (
-            <button key={s} type="button" className={s === source ? 'on' : ''} onClick={() => setSource(s)}>{s}</button>
+            <button key={s} type="button" className={s === source ? 'on' : ''} onClick={() => setSource(s)}>{srcLabel(s)}</button>
           ))}
         </div>
       </div>

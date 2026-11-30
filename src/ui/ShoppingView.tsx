@@ -1,25 +1,30 @@
 import { useState } from 'react'
-import type { Article, ShoppingItem, Source } from '../db'
-import { amazonMarkup, articleImage, articlePrice, searchArticles, type Data } from '../data'
+import { SOURCES, srcLabel, type Article, type ShoppingItem, type Source } from '../db'
+import { amazonMarkup, articleImage, articlePrice, normalize, searchArticles, type Data } from '../data'
 import { addShopping, clearDoneShopping, deleteShopping, setCarted, toggleShopping } from '../actions'
 import { fmtAmount, fmtEur, vibrate } from '../format'
 import { Empty, Icon, Thumb, useToast } from './common'
 import { amazonCartUrl, amazonSearchUrl, reweSearchUrl } from '../shops'
+import { applyPrefs, getPrefs, isFuture, offersFor, useOffers, type Offer } from '../offers'
 
-const ORDER: (Source | 'Ohne')[] = ['Rewe', 'Amazon', 'Metro', 'Vor Ort', 'Ohne']
+const ORDER: (Source | 'Ohne')[] = [...SOURCES.filter((s) => s !== 'Egal'), 'Egal', 'Ohne']
 const REWE_MBW = 50
 
-type Row = { item: ShoppingItem; article?: Article; price: number | null }
+type Row = { item: ShoppingItem; article?: Article; price: number | null; deal?: Offer }
 
 export function ShoppingView({ data, onOpen, onStockIn }: { data: Data; onOpen: (a: Article) => void; onStockIn: (a: Article, amount: number) => void }) {
   const toast = useToast()
   const [q, setQ] = useState('')
   const [showDone, setShowDone] = useState(false)
+  const offers = useOffers()
+  const current = offers ? applyPrefs(offers, getPrefs()).filter((o) => !isFuture(o) && o.price != null) : []
 
   const rows: Row[] = data.shopping.map((item) => {
     const article = item.article_id != null ? data.articleById.get(item.article_id) : undefined
     const unit = article ? articlePrice(article, item.source ?? article.source) : null
-    return { item, article, price: unit != null ? unit * item.amount : null }
+    // günstigstes laufendes Angebot (bei "Egal wo" besonders wichtig)
+    const deal = article && item.status === 'open' ? offersFor(article, current)[0] : undefined
+    return { item, article, price: unit != null ? unit * item.amount : null, deal }
   })
   const open = rows.filter((r) => r.item.status === 'open')
   const done = rows.filter((r) => r.item.status === 'done').sort((a, b) => (b.item.done_at ?? '').localeCompare(a.item.done_at ?? ''))
@@ -55,7 +60,7 @@ export function ShoppingView({ data, onOpen, onStockIn }: { data: Data; onOpen: 
       {q.trim().length >= 2 && (
         <ul className="suggest">
           {suggestions.map((a) => (
-            <li key={a.id}><button onClick={() => add(a)}>{a.name}<span className="muted small"> · {a.source}</span></button></li>
+            <li key={a.id}><button onClick={() => add(a)}>{a.name}<span className="muted small"> · {srcLabel(a.source)}</span></button></li>
           ))}
           <li><button onClick={() => add()}>„{q.trim()}“ als Freitext</button></li>
         </ul>
@@ -70,8 +75,8 @@ export function ShoppingView({ data, onOpen, onStockIn }: { data: Data; onOpen: 
         return (
           <section key={g.src} className="group">
             <h3>
-              <span className={`store-dot ${g.src.replace(' ', '').toLowerCase()}`} />
-              {g.src === 'Ohne' ? 'Ohne Laden' : g.src}
+              <span className={`store-dot ${normalize(g.src).replace(/[^a-z]/g, '')}`} />
+              {g.src === 'Ohne' ? 'Ohne Laden' : srcLabel(g.src)}
               <span className="muted"> {g.rows.length}{carted ? ` · ${carted} im Warenkorb` : ''}</span>
               {sum > 0 && <span className="group-sum">{fmtEur(sum)}</span>}
             </h3>
@@ -139,7 +144,7 @@ export function ShoppingView({ data, onOpen, onStockIn }: { data: Data; onOpen: 
   )
 }
 
-function ShopRow({ row: { item, article, price }, data, onOpen, onStockIn }: { row: Row; data: Data; onOpen: (a: Article) => void; onStockIn?: (a: Article, amount: number) => void }) {
+function ShopRow({ row: { item, article, price, deal }, data, onOpen, onStockIn }: { row: Row; data: Data; onOpen: (a: Article) => void; onStockIn?: (a: Article, amount: number) => void }) {
   const toast = useToast()
   const markup = article && item.source === 'Rewe' ? amazonMarkup(article) : null
   const stock = article ? data.stock.get(article.id)?.total ?? 0 : null
@@ -171,6 +176,9 @@ function ShopRow({ row: { item, article, price }, data, onOpen, onStockIn }: { r
             {!article && <span className="pill warn">bitte zuordnen</span>}
             {stock != null && <span>da: {fmtAmount(stock)}</span>}
             {markup != null && markup <= 30 && <span className="ok-text">Amazon nur +{markup} %</span>}
+            {deal && (item.source === 'Egal' || !item.source || deal.store === item.source || deal.kind === 'angebot') && (
+              <span className="ok-text">{deal.kind === 'angebot' ? 'Angebot' : 'günstig'}: {deal.store} {fmtEur(deal.price!)}</span>
+            )}
           </span>
         </span>
         {price != null && <span className="row-amount price">{fmtEur(price)}</span>}

@@ -1,4 +1,5 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
+import { supabase } from '../supabase'
 import type { Article } from '../db'
 import type { Data } from '../data'
 import { normalize } from '../data'
@@ -99,7 +100,7 @@ export function OffersView({ data, onOpen }: { data: Data; onOpen: (a: Article) 
         <button className="icon-btn" aria-label="Live-Preise suchen" disabled={busy || q.trim().length < 2}>{busy ? '…' : <Icon.send />}</button>
       </form>
       <div className="offers-info">
-        <p className="muted small">Angebote holt der Server selbst: Wochenangebote jeden Morgen, Prospekte liest die Gratis-KI (mit „KI“ markiert), dm-Preise deiner Artikel mehrmals täglich. Nur bundesweite Aktionen. Mit ➤ zusätzlich live suchen.</p>
+        <p className="muted small">Angebote holt der Server selbst: Wochenangebote jeden Morgen, neue Prospekte (Aldi Süd, Lidl) liest die KI automatisch, sobald sie erscheinen (mit „KI“ markiert), dm-Preise deiner Artikel mehrmals täglich. Nur bundesweite Aktionen. Mit ➤ zusätzlich live suchen.</p>
         <button className="chip" onClick={() => setSettings(!settings)}>⚙ Läden &amp; Ort</button>
       </div>
       {settings && (
@@ -122,6 +123,7 @@ export function OffersView({ data, onOpen }: { data: Data; onOpen: (a: Article) 
             ))}
           </ul>
           <label className="check-line"><input type="checkbox" checked={prefs.next} onChange={(e) => upd({ ...prefs, next: e.target.checked })} /> Angebote der nächsten Woche schon zeigen</label>
+          <AiKey />
         </div>
       )}
       {err && <p className="error small">{err}</p>}
@@ -171,6 +173,46 @@ function Group({ a, list, data, onOpen }: { a: Article; list: Offer[]; data: Dat
         <b>{a.name}</b> <span className="muted small">da: {s?.total ?? 0}</span>
       </button>
       <ul className="rows card-list">{list.slice(0, 3).map((o, i) => <OfferCard key={o.id ?? i} o={o} article={a} />)}</ul>
+    </div>
+  )
+}
+
+/** Google-Gemini-Schlüssel für das Prospekt-Lesen (wird nur auf dem Server gespeichert, die App kann ihn nicht wieder auslesen). */
+function AiKey() {
+  const toast = useToast()
+  const [has, setHas] = useState<boolean | null>(null)
+  const [key, setKey] = useState('')
+  const [busy, setBusy] = useState(false)
+  useEffect(() => {
+    supabase.rpc('has_secret', { p_name: 'gemini_key' }).then(({ data }) => setHas(!!data))
+  }, [])
+  async function save(value: string) {
+    setBusy(true)
+    const { error } = await supabase.rpc('set_secret', { p_name: 'gemini_key', p_value: value })
+    setBusy(false)
+    if (error) return toast(error.message, 'warn')
+    setHas(!!value.trim())
+    setKey('')
+    toast(value.trim() ? 'Schlüssel gespeichert – ab dem nächsten Prospekt liest Gemini' : 'Schlüssel entfernt', 'ok')
+  }
+  return (
+    <div className="ai-key">
+      <span className="field-label">KI für Prospekte</span>
+      <p className="muted small">
+        {has ? '✅ Google Gemini ist eingerichtet (kostenlos). Es liest die Prospekte als PDF – samt Preisschildern auf Bildern.' : 'Gerade liest eine schwache Gratis-KI nur den Text der Prospekte. Besser und weiterhin kostenlos: Google Gemini.'}
+      </p>
+      {!has && (
+        <ol className="muted small steps">
+          <li>Öffne <a href="https://aistudio.google.com/apikey" target="_blank" rel="noreferrer">aistudio.google.com/apikey</a> und melde dich mit deinem Google-Konto an.</li>
+          <li>„API-Schlüssel erstellen“ tippen, den Schlüssel kopieren.</li>
+          <li>Hier einfügen und speichern. Kostet nichts, solange du kein Abrechnungskonto hinterlegst.</li>
+        </ol>
+      )}
+      <div className="search-row">
+        <input className="grow" type="password" autoComplete="off" placeholder={has ? 'Neuen Schlüssel einfügen …' : 'Schlüssel einfügen …'} value={key} onChange={(e) => setKey(e.target.value)} />
+        <button className="primary" disabled={busy || key.trim().length < 20} onClick={() => save(key)}>Speichern</button>
+      </div>
+      {has && <button className="link" disabled={busy} onClick={() => save('')}>Schlüssel entfernen</button>}
     </div>
   )
 }

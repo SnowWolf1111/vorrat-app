@@ -160,21 +160,16 @@ async function pdfPages(url: string): Promise<string[]> {
 }
 
 const PROMPT =
-  'Du liest Text aus einem deutschen Supermarkt-Prospekt und listest die Angebote. Antworte NUR mit einem JSON-Array, ohne Erklärungen: ' +
-  '[{"title":"MARKE Produktname","price":1.99,"old_price":2.49,"unit":"je 500 g","discount":"-20%","note":"nur mit App"}]. ' +
-  'Regeln: nur Produkte, bei denen ein Preis im Text steht; price = Angebotspreis als Zahl (meist mit * markiert, z. B. "2.49*"); ' +
+  'Du liest einen deutschen Supermarkt-Prospekt (als Text oder PDF) und listest die Angebote. Antworte NUR mit einem JSON-Array, ohne Erklärungen: ' +
+  '[{"title":"MARKE Produktname","price":1.99,"old_price":2.49,"unit":"je 500 g","base_price":"1 kg = 3.98","discount":"-20%","note":"nur mit App"}]. ' +
+  'Regeln: nur Produkte, bei denen ein Preis dabeisteht; price = Angebotspreis als Zahl (meist mit * markiert, z. B. "2.49*"); ' +
   'Angaben wie "kg-Preis 1.25", "1 kg = 6.33" oder "100 g = 0.65" sind Grundpreise und NIE der price; ' +
-  'old_price = durchgestrichener/vorheriger Preis bzw. "UVP"/"statt"-Preis (höher als price), sonst null; unit = Packungsangabe wie "2-kg-Netz", "je 150 g"; ' +
+  'old_price = durchgestrichener/vorheriger Preis bzw. "UVP"/"statt"-Preis (höher als price), sonst null; unit = Packungsangabe wie "2-kg-Netz", "je 150 g", "8x150 Blatt"; base_price = Grundpreis-Text wie "1 kg = 6.33", sonst null; ' +
   'discount/note nur wenn im Text, sonst null; nichts erfinden; Werbetexte, Rechtliches und Rezepte weglassen. ' +
   'Der Text kann durcheinander sein: ordne Preise dem Produkt zu, zu dem sie am wahrscheinlichsten gehören, und lass das Produkt im Zweifel weg. Wenn keine Angebote vorkommen: [].'
 
-async function askAI(text: string): Promise<Record<string, unknown>[]> {
-  const r = await fetch('https://text.pollinations.ai/openai', {
-    method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: AbortSignal.timeout(70000),
-    body: JSON.stringify({ model: 'openai', messages: [{ role: 'system', content: PROMPT }, { role: 'user', content: text }] }),
-  })
-  if (!r.ok) throw new Error(`KI ${r.status}`)
-  const c: string = (await r.json()).choices?.[0]?.message?.content ?? ''
+// ---------- KI: Google Gemini (wenn Schlüssel in der App hinterlegt), sonst Gratis-KI Pollinations ----------
+function parseItems(c: string): Record<string, unknown>[] {
   const s = c.replace(/```(json)?/g, '')
   const a = s.indexOf('['), b = s.lastIndexOf(']')
   if (a >= 0 && b > a) {
@@ -191,19 +186,79 @@ async function askAI(text: string): Promise<Record<string, unknown>[]> {
   return out
 }
 
+async function askFree(text: string): Promise<Record<string, unknown>[]> {
+  const r = await fetch('https://text.pollinations.ai/openai', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: AbortSignal.timeout(70000),
+    body: JSON.stringify({ model: 'openai', messages: [{ role: 'system', content: PROMPT }, { role: 'user', content: text }] }),
+  })
+  if (!r.ok) throw new Error(`KI ${r.status}`)
+  return parseItems((await r.json()).choices?.[0]?.message?.content ?? '')
+}
+
+const GEM = 'https://generativelanguage.googleapis.com'
+const GEM_MODELS = ['gemini-flash-latest', 'gemini-2.5-flash', 'gemini-2.0-flash']
+// deno-lint-ignore no-explicit-any
+async function gemini(key: string, parts: any[], ms = 100000): Promise<Record<string, unknown>[]> {
+  let last = ''
+  for (const m of GEM_MODELS) {
+    const r = await fetch(`${GEM}/v1beta/models/${m}:generateContent`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key }, signal: AbortSignal.timeout(ms),
+      body: JSON.stringify({
+        systemInstruction: { parts: [{ text: PROMPT }] },
+        contents: [{ role: 'user', parts }],
+        generationConfig: { responseMimeType: 'application/json', temperature: 0.1 },
+      }),
+    })
+    if (r.status === 404) { last = `${m} 404`; continue } // Modell gibt es (nicht mehr) -> nächstes
+    if (!r.ok) throw new Error(`Gemini ${r.status} ${(await r.text()).slice(0, 120)}`)
+    const j = await r.json()
+    // deno-lint-ignore no-explicit-any
+    return parseItems((j.candidates?.[0]?.content?.parts ?? []).map((p: any) => p.text ?? '').join(''))
+  }
+  throw new Error(`Gemini: kein Modell (${last})`)
+}
+
+/** PDF einmal bei Google hochladen (bleibt dort 48 h), damit die KI auch Bilder/Preisschilder sieht. */
+async function geminiUpload(key: string, pdfUrl: string): Promise<string> {
+  const pdf = await get(pdfUrl, {}, 60000)
+  if (!pdf.ok) throw new Error(`PDF ${pdf.status}`)
+  const bytes = new Uint8Array(await pdf.arrayBuffer())
+  const start = await fetch(`${GEM}/upload/v1beta/files`, {
+    method: 'POST',
+    headers: {
+      'x-goog-api-key': key, 'X-Goog-Upload-Protocol': 'resumable', 'X-Goog-Upload-Command': 'start',
+      'X-Goog-Upload-Header-Content-Length': String(bytes.length), 'X-Goog-Upload-Header-Content-Type': 'application/pdf', 'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({ file: { display_name: 'prospekt.pdf' } }),
+  })
+  const up = start.headers.get('x-goog-upload-url')
+  if (!up) throw new Error(`Upload-Start ${start.status} ${(await start.text()).slice(0, 120)}`)
+  const fin = await fetch(up, { method: 'POST', headers: { 'X-Goog-Upload-Command': 'upload, finalize', 'X-Goog-Upload-Offset': '0' }, body: bytes })
+  const f = (await fin.json()).file
+  if (!f?.uri) throw new Error(`Upload ${fin.status}`)
+  // warten, bis Google das PDF verarbeitet hat
+  for (let i = 0; i < 20 && f.state === 'PROCESSING'; i++) {
+    await sleep(3000)
+    const s = await (await fetch(`${GEM}/v1beta/${f.name}`, { headers: { 'x-goog-api-key': key } })).json()
+    f.state = s.state
+  }
+  return f.uri
+}
+
 async function runPdf(sb: Sb, started: number) {
   const log: string[] = []
   const left = () => 115000 - (Date.now() - started)
+  const key: string | null = (await sb.from('app_secrets').select('value').eq('name', 'gemini_key').maybeSingle()).data?.value ?? null
 
-  // 1) Einmal am Tag neue Prospekte suchen
-  const { data: anyOpen } = await sb.from('offer_pdf_jobs').select('id').in('status', ['open', 'extract']).limit(1)
+  // 1) Einmal am Tag nach neuen Prospekten schauen (erscheinen wöchentlich; jeder wird nur einmal gelesen)
   const lastFind = (await sb.from('offer_runs').select('ran_at').eq('report->>kind', 'pdf-find').order('ran_at', { ascending: false }).limit(1)).data?.[0]?.ran_at
-  if (!anyOpen?.length && (!lastFind || Date.now() - new Date(lastFind).getTime() > 20 * 3600e3)) {
+  if (!lastFind || Date.now() - new Date(lastFind).getTime() > 20 * 3600e3) {
     const found: Found[] = []
     for (const [n, fn] of [['Aldi Süd', findAldiSued], ['Lidl', findLidlFood]] as const) {
       try { found.push(...(await fn())) } catch (e) { log.push(`${n}: ${String(e).slice(0, 120)}`) }
     }
     for (const f of found) {
+      if (f.to && f.to < today()) continue
       const { data: ex } = await sb.from('offer_pdf_jobs').select('id').eq('source_key', f.key).limit(1)
       if (ex?.length) continue
       await sb.from('offer_pdf_jobs').insert({
@@ -212,11 +267,13 @@ async function runPdf(sb: Sb, started: number) {
       })
       log.push(`neu: ${f.title}`)
     }
+    // abgelaufene Prospekte nicht mehr lesen
+    await sb.from('offer_pdf_jobs').update({ status: 'done' }).in('status', ['open', 'extract']).lt('valid_to', today())
     await sb.from('offer_runs').insert({ report: { kind: 'pdf-find', log } })
   }
 
   // 2) Einen PDF-Text herausziehen (eigener Schritt, damit es den Speicher nicht sprengt)
-  const { data: ext } = await sb.from('offer_pdf_jobs').select('id,pdf_url,title,pages').eq('status', 'extract').limit(1)
+  const { data: ext } = await sb.from('offer_pdf_jobs').select('id,pdf_url,title,pages').eq('status', 'extract').order('id').limit(1)
   if (ext?.length) {
     try {
       const pages = await pdfPages(ext[0].pdf_url)
@@ -231,45 +288,67 @@ async function runPdf(sb: Sb, started: number) {
     return log
   }
 
-  // 3) Seiten von der KI auslesen lassen, solange Zeit ist
-  let calls = 0
-  while (left() > 70000) {
-    if (calls++ > 0) {
-      if (left() < 70000 + 47000) break
-      await sleep(47000) // Gratis-KI: höchstens eine Antwort alle 45 Sekunden
-    }
-    const { data: jobs } = await sb.from('offer_pdf_jobs').select('*').eq('status', 'open').order('id').limit(1)
-    const job = jobs?.[0]
-    if (!job) break
-    const pages: string[] = job.pages ?? []
-    if (job.next_page === 0) {
-      // neuer Prospekt -> abgelaufene Prospekt-Angebote dieses Ladens entfernen
-      await sb.from('offers').delete().eq('store', job.store).eq('source', 'pdf').lt('valid_to', today())
-    }
-    let end = job.next_page
-    let chunk = ''
-    while (end < pages.length && (chunk.length < 4000 || end === job.next_page)) chunk += `\n--- Seite ${end + 1} ---\n` + pages[end++]
-    let items: Record<string, unknown>[] = []
-    try {
-      items = chunk.trim().length > 80 ? await askAI(chunk.slice(0, 8000)) : []
-    } catch (e) {
-      log.push(`${job.title}: KI-Fehler ${String(e).slice(0, 80)}`)
-      break // KI überlastet -> beim nächsten Lauf weiter
-    }
-    const rows = items
-      .map((x) => ({
-        store: job.store, source: 'pdf', title: String(x.title ?? '').slice(0, 200), subtitle: null,
-        price: num(x.price), old_price: num(x.old_price), discount: x.discount ? String(x.discount).slice(0, 40) : (x.note ? String(x.note).slice(0, 40) : null),
-        card_price: null, unit: x.unit ? String(x.unit).slice(0, 80) : null, base_price: null, image: null, url: job.url,
-        valid_text: 'aus dem Prospekt (KI)', valid_from: job.valid_from, valid_to: job.valid_to, kind: 'angebot',
-      }))
-      .filter((o) => o.title.length > 2 && o.price != null && o.price > 0 && o.price < 2000)
-      .map((o) => ({ ...o, old_price: o.old_price && o.old_price > o.price! ? o.old_price : null }))
-    if (rows.length) await sb.from('offers').insert(rows)
-    const done = end >= pages.length
-    await sb.from('offer_pdf_jobs').update({ next_page: end, found: job.found + rows.length, status: done ? 'done' : 'open', updated_at: new Date().toISOString() }).eq('id', job.id)
-    log.push(`${job.title}: Seiten bis ${end}/${pages.length}, ${rows.length} Angebote`)
+  // 3) Seiten von der KI auslesen lassen (ein KI-Aufruf pro Lauf)
+  const { data: jobs } = await sb.from('offer_pdf_jobs').select('*').eq('status', 'open').order('valid_from', { ascending: true, nullsFirst: false }).order('id').limit(1)
+  const job = jobs?.[0]
+  if (!job) return log
+  const pages: string[] = job.pages ?? []
+  const total = Math.max(pages.length, 1)
+  if (job.next_page === 0) {
+    // neuer Prospekt -> abgelaufene Prospekt-Angebote dieses Ladens entfernen
+    await sb.from('offers').delete().eq('store', job.store).eq('source', 'pdf').lt('valid_to', today())
   }
+
+  let end = job.next_page
+  let items: Record<string, unknown>[] = []
+  let ai = 'Gratis-KI'
+  try {
+    if (key && job.pdf_url) {
+      // Google Gemini liest das PDF selbst (inkl. Bilder) – 8 Seiten pro Lauf
+      ai = 'Gemini'
+      let file: string | null = job.gemini_file && job.gemini_at && Date.now() - new Date(job.gemini_at).getTime() < 40 * 3600e3 ? job.gemini_file : null
+      if (!file) {
+        file = await geminiUpload(key, job.pdf_url)
+        await sb.from('offer_pdf_jobs').update({ gemini_file: file, gemini_at: new Date().toISOString() }).eq('id', job.id)
+        if (left() < 80000) return [...log, `${job.title}: PDF an Gemini übergeben`]
+      }
+      end = Math.min(total, job.next_page + 8)
+      items = await gemini(key, [
+        { file_data: { mime_type: 'application/pdf', file_uri: file } },
+        { text: `Lies NUR die Seiten ${job.next_page + 1} bis ${end} dieses Prospekts (${job.store}) und liste alle Angebote dieser Seiten.` },
+      ])
+    } else {
+      let chunk = ''
+      const max = key ? 30000 : 4000
+      while (end < pages.length && (chunk.length < max || end === job.next_page)) chunk += `\n--- Seite ${end + 1} ---\n` + pages[end++]
+      if (key) {
+        ai = 'Gemini'
+        items = chunk.trim().length > 80 ? await gemini(key, [{ text: chunk.slice(0, 60000) }]) : []
+      } else items = chunk.trim().length > 80 ? await askFree(chunk.slice(0, 8000)) : []
+    }
+  } catch (e) {
+    const fails = (job.fails ?? 0) + 1
+    // 3 Fehlversuche an derselben Stelle -> diese Seiten überspringen, damit nichts hängen bleibt
+    const skip = fails >= 3
+    const next = skip ? Math.min(total, Math.max(end, job.next_page + 1)) : job.next_page
+    await sb.from('offer_pdf_jobs').update({
+      fails: skip ? 0 : fails, next_page: next, status: next >= total ? 'done' : 'open', error: String(e).slice(0, 300), updated_at: new Date().toISOString(),
+    }).eq('id', job.id)
+    return [...log, `${job.title}: ${ai}-Fehler ${String(e).slice(0, 100)}${skip ? ' -> Seiten übersprungen' : ''}`]
+  }
+  const rows = items
+    .map((x) => ({
+      store: job.store, source: 'pdf', title: String(x.title ?? '').slice(0, 200), subtitle: null,
+      price: num(x.price), old_price: num(x.old_price), discount: x.discount ? String(x.discount).slice(0, 40) : (x.note ? String(x.note).slice(0, 40) : null),
+      card_price: null, unit: x.unit ? String(x.unit).slice(0, 80) : null, base_price: x.base_price ? String(x.base_price).slice(0, 80) : null, image: null, url: job.url,
+      valid_text: 'aus dem Prospekt (KI)', valid_from: job.valid_from, valid_to: job.valid_to, kind: 'angebot',
+    }))
+    .filter((o) => o.title.length > 2 && o.price != null && o.price > 0 && o.price < 2000)
+    .map((o) => ({ ...o, old_price: o.old_price && o.old_price > o.price! ? o.old_price : null }))
+  if (rows.length) await sb.from('offers').insert(rows)
+  const done = end >= total
+  await sb.from('offer_pdf_jobs').update({ next_page: end, fails: 0, ai, found: job.found + rows.length, status: done ? 'done' : 'open', updated_at: new Date().toISOString() }).eq('id', job.id)
+  log.push(`${job.title}: Seiten bis ${end}/${total}, ${rows.length} Angebote (${ai})`)
   return log
 }
 

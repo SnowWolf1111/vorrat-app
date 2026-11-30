@@ -113,11 +113,11 @@ export async function searchOffers(q: string): Promise<{ results: Offer[]; error
 export type StoreInfo = { name: string; how: 'auto' | 'live' | 'ki' | 'gesperrt'; note: string }
 export const STORES: StoreInfo[] = [
   { name: 'Kaufland', how: 'auto', note: 'Wochenangebote, jeden Morgen' },
-  { name: 'Lidl', how: 'auto', note: 'Aktionsprospekt; Lebensmittel liest die KI aus dem Prospekt' },
+  { name: 'Lidl', how: 'auto', note: 'Aktionsprospekt; Lebensmittel liest die KI aus dem Prospekt (automatisch, sobald er erscheint)' },
   { name: 'Penny', how: 'auto', note: 'Wochenangebote, jeden Morgen' },
   { name: 'Norma', how: 'auto', note: 'Wochenangebote, jeden Morgen' },
   { name: 'dm', how: 'auto', note: 'Preischeck für deine Artikel (mehrmals täglich) + Suche (➤)' },
-  { name: 'Aldi Süd', how: 'ki', note: 'Prospekt wird von der Gratis-KI ausgelesen' },
+  { name: 'Aldi Süd', how: 'ki', note: 'Prospekt liest die KI automatisch, sobald er erscheint' },
   { name: 'Rewe', how: 'gesperrt', note: 'Webseite blockt automatische Abrufe' },
   { name: 'Edeka', how: 'gesperrt', note: 'Webseite blockt automatische Abrufe' },
   { name: 'Netto', how: 'gesperrt', note: 'Webseite blockt automatische Abrufe' },

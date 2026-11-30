@@ -2,7 +2,8 @@ import { useMemo, useState } from 'react'
 import type { Article } from '../db'
 import { articleImage, entryVariant, searchArticles, type ArticleStock, type Data } from '../data'
 import { fmtAmount, mhdLabel, mhdState } from '../format'
-import { Empty, Icon, Thumb } from './common'
+import { Empty, Icon, Sheet, Thumb } from './common'
+import { NewArticle } from './ArticlePicker'
 
 type Filter = 'all' | 'low' | 'expiring'
 type Sort = 'ort' | 'kategorie' | 'name' | 'mhd' | 'bestand'
@@ -34,6 +35,7 @@ export function StockView({ data, onOpen }: { data: Data; onOpen: (a: Article) =
   const [filter, setFilter] = useState<Filter>('all')
   const [prefs, setPrefsState] = useState<Prefs>(loadPrefs)
   const [showOpts, setShowOpts] = useState(false)
+  const [newOpen, setNewOpen] = useState(false)
   const setPrefs = (p: Partial<Prefs>) => {
     const n = { ...prefs, ...p }
     setPrefsState(n)
@@ -91,6 +93,20 @@ export function StockView({ data, onOpen }: { data: Data; onOpen: (a: Article) =
 
   return (
     <div className="view">
+      <Sheet open={newOpen} onClose={() => setNewOpen(false)} title="Neuer Artikel">
+        {newOpen && (
+          <NewArticle
+            data={data}
+            name={q}
+            image={null}
+            onCancel={() => setNewOpen(false)}
+            onCreated={(a) => {
+              setNewOpen(false)
+              onOpen(a)
+            }}
+          />
+        )}
+      </Sheet>
       <div className="stats">
         <button className={`stat ${filter === 'all' ? 'on' : ''}`} onClick={() => setFilter('all')}>
           <b>{totalItems}</b><span>vorrätig</span>
@@ -111,6 +127,9 @@ export function StockView({ data, onOpen }: { data: Data; onOpen: (a: Article) =
         </div>
         <button className={`square ${showOpts ? 'on' : ''}`} onClick={() => setShowOpts(!showOpts)} aria-label="Sortieren und Ansicht">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round"><path d="M4 6h16M7 12h10M10 18h4" /></svg>
+        </button>
+        <button className="square accent" onClick={() => setNewOpen(true)} aria-label="Neuen Artikel anlegen" title="Neuen Artikel anlegen">
+          <Icon.plus />
         </button>
         <button className="square" onClick={() => setPrefs({ view: prefs.view === 'list' ? 'grid' : 'list' })} aria-label="Ansicht wechseln">
           {prefs.view === 'list' ? <Icon.grid /> : <Icon.list />}
