@@ -196,7 +196,7 @@ async function askFree(text: string): Promise<Record<string, unknown>[]> {
 }
 
 const GEM = 'https://generativelanguage.googleapis.com'
-const GEM_MODELS = ['gemini-flash-latest', 'gemini-2.5-flash', 'gemini-2.0-flash']
+const GEM_MODELS = ['gemini-flash-latest', 'gemini-2.5-flash', 'gemini-flash-lite-latest', 'gemini-2.5-flash-lite', 'gemini-2.0-flash']
 // deno-lint-ignore no-explicit-any
 async function gemini(key: string, parts: any[], ms = 100000): Promise<Record<string, unknown>[]> {
   let last = ''
@@ -209,13 +209,13 @@ async function gemini(key: string, parts: any[], ms = 100000): Promise<Record<st
         generationConfig: { responseMimeType: 'application/json', temperature: 0.1 },
       }),
     })
-    if (r.status === 404) { last = `${m} 404`; continue } // Modell gibt es (nicht mehr) -> nächstes
+    if ([404, 429, 500, 503].includes(r.status)) { last = `${m} ${r.status}`; continue } // Modell fehlt oder ist überlastet -> nächstes
     if (!r.ok) throw new Error(`Gemini ${r.status} ${(await r.text()).slice(0, 120)}`)
     const j = await r.json()
     // deno-lint-ignore no-explicit-any
     return parseItems((j.candidates?.[0]?.content?.parts ?? []).map((p: any) => p.text ?? '').join(''))
   }
-  throw new Error(`Gemini: kein Modell (${last})`)
+  throw new Error(`Gemini: alle Modelle gerade nicht verfügbar (zuletzt ${last})`)
 }
 
 /** PDF einmal bei Google hochladen (bleibt dort 48 h), damit die KI auch Bilder/Preisschilder sieht. */

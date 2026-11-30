@@ -21,7 +21,7 @@ export function OfferCard({ o, article }: { o: Offer; article?: Article }) {
         <span className="muted small">{[o.unit, o.base_price].filter(Boolean).join(' · ')}</span>
         <span className="small">
           <span className={`pill store-${normalize(o.store)}`}>{o.store}</span>
-          {o.source === 'pdf' && <span className="muted" title="Aus dem Prospekt von der Gratis-KI gelesen – Preis bitte im Laden prüfen"> · KI</span>}
+          {o.source === 'pdf' && <span className="muted" title="Aus dem Prospekt von der KI gelesen – Preis bitte im Laden prüfen"> · KI</span>}
           {isFuture(o) ? <span className="warn-text"> ab {fmtDay(o.valid_from!)}</span> : o.valid_to ? <span className="muted"> bis {fmtDay(o.valid_to)}</span> : o.kind === 'preis' ? <span className="muted"> Normalpreis</span> : null}
         </span>
       </div>
