@@ -19,6 +19,7 @@ export type Article = {
   min_stock: number
   reorder_qty: number
   source: Source | null
+  alt_sources?: string[]
   amazon_asin: string | null
   amazon_product: string | null
   amazon_price: number | null

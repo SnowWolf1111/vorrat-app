@@ -10,6 +10,7 @@ import { isFuture, offersFor, searchOffers, useOffers, type Offer } from '../off
 import { compare, unitText, type PriceRow } from '../prices'
 import { addNote, deleteNote, loadNotes, type PriceNote } from '../priceNotes'
 import { OfferCard } from './OffersView'
+import { SourcePicker, allSources } from './SourcePicker'
 
 export function ArticleSheet({ articleId, data, onClose, onStockIn }: { articleId: number | null; data: Data; onClose: () => void; onStockIn: (a: Article) => void }) {
   const article = articleId != null ? data.articleById.get(articleId) : undefined
@@ -132,7 +133,7 @@ function Detail({ article: a, data, onStockIn, onClose }: { article: Article; da
       )}
 
       <div className="info-grid">
-        <div><span>Kauf bei</span><b>{srcLabel(a.source)}</b></div>
+        <div><span>Kauf bei</span><b>{allSources(a).join(', ') || srcLabel(a.source)}</b></div>
         <a href={reweSearchUrl(a)} target="_blank" rel="noreferrer"><span>Rewe ↗</span><b>{a.rewe_price != null ? fmtEur(a.rewe_price) : 'suchen'}</b></a>
         <a href={a.amazon_asin ? `https://www.amazon.de/dp/${a.amazon_asin}` : amazonSearchUrl(a)} target="_blank" rel="noreferrer">
           <span>Amazon ↗</span>
@@ -280,16 +281,12 @@ function Settings({ article: a, data, onDeleted }: { article: Article; data: Dat
         <Stepper value={a.min_stock} onChange={(v) => set({ min_stock: v })} />
       </div>
       <div className="field inline">
-        <span className="field-label">Nachkauf-Menge</span>
+        <span className="field-label">Nachkauf-Menge <span className="muted small">(so viele kommen auf die Liste)</span></span>
         <Stepper value={a.reorder_qty} min={1} onChange={(v) => set({ reorder_qty: Math.max(1, v) })} />
       </div>
       <div className="field">
         <span className="field-label">Kauf bei</span>
-        <div className="seg stores">
-          {SOURCES.map((s: Source) => (
-            <button key={s} className={a.source === s ? 'on' : ''} onClick={() => set({ source: s })}>{srcLabel(s)}</button>
-          ))}
-        </div>
+        <SourcePicker value={{ source: a.source ?? 'Egal', alt: (a.alt_sources ?? []) as Source[] }} onChange={(v) => set({ source: v.source, alt_sources: v.alt })} />
       </div>
       <div className="field">
         <span className="field-label">Standard-Lagerort</span>

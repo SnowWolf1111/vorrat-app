@@ -255,7 +255,7 @@ export async function updateArticle(id: number, patch: Partial<Article>) {
 
 /** Neuer Katalogartikel – braucht Netz, weil die ID vom Server kommt. */
 export async function createArticle(
-  fields: Pick<Article, 'name' | 'default_location_id' | 'source' | 'unit' | 'category'> & { min_stock?: number; reorder_qty?: number; aliases?: string[]; image_url?: string | null },
+  fields: Pick<Article, 'name' | 'default_location_id' | 'source' | 'unit' | 'category'> & { alt_sources?: string[]; min_stock?: number; reorder_qty?: number; aliases?: string[]; image_url?: string | null },
 ) {
   const { data, error } = await supabase
     .from('articles')

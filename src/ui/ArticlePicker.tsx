@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import type { Article, Source } from '../db'
-import { SOURCES, srcLabel } from '../db'
+import { SourcePicker, type SourcePick } from './SourcePicker'
 import { articleImage, searchArticles, type Data } from '../data'
 import { createArticle } from '../actions'
 import { fmtAmount } from '../format'
@@ -69,7 +69,7 @@ export function NewArticle({ data, name: initial, image, onCreated, onCancel }: 
   const toast = useToast()
   const [name, setName] = useState(initial)
   const [loc, setLoc] = useState<number>(data.locations.find((l) => l.name === 'Vorratsschrank')?.id ?? data.locations[0]?.id)
-  const [source, setSource] = useState<Source>('Egal')
+  const [pick, setPick] = useState<SourcePick>({ source: 'Egal', alt: [] })
   const [unit, setUnit] = useState('')
   const [category, setCategory] = useState('')
   const [min, setMin] = useState(0)
@@ -81,7 +81,8 @@ export function NewArticle({ data, name: initial, image, onCreated, onCancel }: 
       const a = await createArticle({
         name: name.trim(),
         default_location_id: loc,
-        source,
+        source: pick.source,
+        alt_sources: pick.alt,
         unit: unit.trim() || null,
         category: category.trim() || null,
         min_stock: min,
@@ -124,11 +125,7 @@ export function NewArticle({ data, name: initial, image, onCreated, onCancel }: 
       </div>
       <div className="field">
         <span className="field-label">Kauf bei</span>
-        <div className="seg stores">
-          {SOURCES.map((s) => (
-            <button key={s} type="button" className={s === source ? 'on' : ''} onClick={() => setSource(s)}>{srcLabel(s)}</button>
-          ))}
-        </div>
+        <SourcePicker value={pick} onChange={setPick} />
       </div>
       <div className="field inline">
         <span className="field-label">Mindestbestand</span>

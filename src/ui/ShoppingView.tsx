@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import { SOURCES, srcLabel, type Article, type ShoppingItem, type Source } from '../db'
 import { amazonMarkup, articleImage, articlePrice, normalize, searchArticles, type Data } from '../data'
-import { addShopping, clearDoneShopping, deleteShopping, setCarted, toggleShopping } from '../actions'
+import { addShopping, clearDoneShopping, deleteShopping, setCarted, toggleShopping, updateArticle } from '../actions'
+import { allSources } from './SourcePicker'
 import { fmtAmount, fmtEur, vibrate } from '../format'
 import { Empty, Icon, Thumb, useToast } from './common'
 import { amazonCartUrl, amazonSearchUrl, reweSearchUrl } from '../shops'
@@ -176,7 +177,8 @@ function ShopRow({ row: { item, article, price, deal }, data, onOpen, onStockIn 
             {!article && <span className="pill warn">bitte zuordnen</span>}
             {stock != null && <span>da: {fmtAmount(stock)}</span>}
             {markup != null && markup <= 30 && <span className="ok-text">Amazon nur +{markup} %</span>}
-            {deal && (item.source === 'Egal' || !item.source || deal.store === item.source || deal.kind === 'angebot') && (
+            {article && allSources(article).length > 1 && <span>auch {allSources(article).filter((s) => s !== item.source).join(', ')}</span>}
+            {deal && (item.source === 'Egal' || !item.source || deal.kind === 'angebot' || (article && allSources(article).includes(deal.store as Source))) && (
               <span className="ok-text">{deal.kind === 'angebot' ? 'Angebot' : 'günstig'}: {deal.store} {fmtEur(deal.price!)}</span>
             )}
           </span>
@@ -201,6 +203,24 @@ function ShopRow({ row: { item, article, price, deal }, data, onOpen, onStockIn 
               <Icon.cart />
             </button>
           )}
+          <button
+            className="icon-btn muted-btn"
+            aria-label="Von der Liste löschen"
+            onClick={async () => {
+              await deleteShopping(item)
+              vibrate()
+              const s = article ? data.stock.get(article.id) : undefined
+              // Artikel unter Mindestbestand kommen von selbst wieder auf die Liste -> Hinweis + Abhilfe anbieten
+              if (article && s && article.min_stock > 0 && s.total < article.min_stock) {
+                toast(`Gelöscht. Kommt wieder, solange weniger als ${fmtAmount(article.min_stock)} da sind.`, 'ok', {
+                  label: 'Nicht mehr nachkaufen',
+                  run: () => updateArticle(article.id, { min_stock: 0 }),
+                })
+              } else toast(`${article?.name ?? item.free_text} gelöscht`, 'ok')
+            }}
+          >
+            <Icon.trash />
+          </button>
         </>
       )}
     </li>
