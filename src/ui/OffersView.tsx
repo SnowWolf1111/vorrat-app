@@ -32,7 +32,7 @@ export function OfferCard({ o, article }: { o: Offer; article?: Article }) {
         {o.card_price != null && <span className="small ok-text">Card {fmtEur(o.card_price)}</span>}
         <span className="offer-actions">
           {article && (
-            <button className="icon-btn" aria-label="Auf die Liste" onClick={async () => { await addShopping({ article, amount: article.reorder_qty || 1 }); toast(`${article.name} auf der Liste`, 'ok') }}>
+            <button className="icon-btn" aria-label="Auf die Liste" onClick={async () => { await addShopping({ article }); toast(`${article.name} auf der Liste`, 'ok') }}>
               <Icon.cart />
             </button>
           )}

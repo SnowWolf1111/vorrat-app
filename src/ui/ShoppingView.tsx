@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { SOURCES, srcLabel, type Article, type ShoppingItem, type Source } from '../db'
-import { amazonMarkup, articleImage, articlePrice, normalize, searchArticles, type Data } from '../data'
+import { amazonMarkup, articleImage, articlePrice, needQty, normalize, searchArticles, type Data } from '../data'
 import { addShopping, clearDoneShopping, deleteShopping, setCarted, toggleShopping, updateArticle } from '../actions'
 import { allSources } from './SourcePicker'
 import { fmtAmount, fmtEur, vibrate } from '../format'
@@ -10,6 +10,8 @@ import { applyPrefs, getPrefs, isFuture, offersFor, useOffers, type Offer } from
 
 const ORDER: (Source | 'Ohne')[] = [...SOURCES.filter((s) => s !== 'Egal'), 'Egal', 'Ohne']
 const REWE_MBW = 50
+/** In welcher Gruppe steht ein Eintrag? "Egal wo" landet bei Rewe (Abholung/Lieferung). */
+const groupOf = (i: ShoppingItem): Source | 'Ohne' => (i.source === 'Egal' ? 'Rewe' : i.source ?? 'Ohne')
 
 type Row = { item: ShoppingItem; article?: Article; price: number | null; deal?: Offer }
 
@@ -20,8 +22,13 @@ export function ShoppingView({ data, onOpen, onStockIn }: { data: Data; onOpen: 
   const offers = useOffers()
   const current = offers ? applyPrefs(offers, getPrefs()).filter((o) => !isFuture(o) && o.price != null) : []
 
-  const rows: Row[] = data.shopping.map((item) => {
+  const rows: Row[] = data.shopping.map((orig) => {
+    let item = orig
     const article = item.article_id != null ? data.articleById.get(item.article_id) : undefined
+    // automatische Einträge: immer genau bis zum Mindestbestand auffüllen (passt sich live an)
+    const have = article ? data.stock.get(article.id)?.total ?? 0 : 0
+    const amount = article && item.status === 'open' && item.origin === 'auto' && !item.carted_at ? needQty(article, have) : item.amount
+    item = amount === item.amount ? item : { ...item, amount }
     const unit = article ? articlePrice(article, item.source ?? article.source) : null
     // günstigstes laufendes Angebot (bei "Egal wo" besonders wichtig)
     const deal = article && item.status === 'open' ? offersFor(article, current)[0] : undefined
@@ -32,7 +39,7 @@ export function ShoppingView({ data, onOpen, onStockIn }: { data: Data; onOpen: 
   const groups = ORDER.map((src) => ({
     src,
     rows: open
-      .filter((r) => (r.item.source ?? 'Ohne') === src)
+      .filter((r) => groupOf(r.item) === src)
       .sort((a, b) => (a.article?.name ?? a.item.free_text ?? '').localeCompare(b.article?.name ?? b.item.free_text ?? '', 'de')),
   })).filter((g) => g.rows.length)
 
@@ -172,6 +179,7 @@ function ShopRow({ row: { item, article, price, deal }, data, onOpen, onStockIn 
           <span className="row-sub">
             {item.carted_at && !isDone && <span className="pill cart">im Warenkorb</span>}
             {item.origin === 'auto' && <span className="pill">Mindestbestand</span>}
+            {item.source === 'Egal' && <span className="pill">egal wo</span>}
             {item.origin === 'alexa' && <span className="pill">Alexa</span>}
             {item.origin === 'bald_leer' && <span className="pill soon">bald leer</span>}
             {!article && <span className="pill warn">bitte zuordnen</span>}
@@ -193,12 +201,12 @@ function ShopRow({ row: { item, article, price, deal }, data, onOpen, onStockIn 
         )
       ) : (
         <>
-          {article && (item.source === 'Rewe' || (item.source === 'Amazon' && !article.amazon_asin)) && (
-            <a className="icon-btn" href={item.source === 'Rewe' ? reweSearchUrl(article) : amazonSearchUrl(article)} target="_blank" rel="noreferrer" aria-label="Im Shop suchen">
+          {article && (groupOf(item) === 'Rewe' || (item.source === 'Amazon' && !article.amazon_asin)) && (
+            <a className="icon-btn" href={groupOf(item) === 'Rewe' ? reweSearchUrl(article) : amazonSearchUrl(article)} target="_blank" rel="noreferrer" aria-label="Im Shop suchen">
               <Icon.search />
             </a>
           )}
-          {(item.source === 'Rewe' || item.source === 'Amazon') && (
+          {(groupOf(item) === 'Rewe' || item.source === 'Amazon') && (
             <button className={`icon-btn ${item.carted_at ? 'accent-text' : ''}`} onClick={() => setCarted([item], !item.carted_at)} aria-label="Im Warenkorb markieren">
               <Icon.cart />
             </button>

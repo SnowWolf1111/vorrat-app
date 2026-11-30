@@ -1,6 +1,7 @@
 import { db, nowIso, today, uuid, type Article, type Barcode, type DishItem, type Op, type ShoppingItem, type Source, type StockEntry } from './db'
 import { requestSync, sync } from './sync'
 import { supabase } from './supabase'
+import { needQty } from './data'
 
 // Jede Aktion ändert sofort die lokale Kopie (läuft auch offline) und reiht die
 // Änderung in die Warteschlange ein. Der Abgleich schickt sie später an Supabase.
@@ -38,7 +39,7 @@ async function openAutoIfLow(article: Article) {
       id: uuid(),
       article_id: article.id,
       free_text: null,
-      amount: article.reorder_qty,
+      amount: needQty(article, total),
       source: article.source,
       origin: 'auto',
       status: 'open',
@@ -168,7 +169,7 @@ export async function addShopping(input: { article?: Article; text?: string; amo
   if (a) {
     const open = await db.shopping.where('article_id').equals(a.id).filter((s) => s.status === 'open').first()
     if (open) {
-      const amount = open.amount + (input.amount ?? a.reorder_qty)
+      const amount = open.amount + (input.amount ?? 1)
       await db.shopping.update(open.id, { amount })
       if (!open.local_only) await enqueue({ kind: 'shopping_update', id: open.id, patch: { amount } })
       return
@@ -178,7 +179,7 @@ export async function addShopping(input: { article?: Article; text?: string; amo
     id: uuid(),
     article_id: a?.id ?? null,
     free_text: a ? null : (input.text ?? '').trim(),
-    amount: input.amount ?? a?.reorder_qty ?? 1,
+    amount: input.amount ?? (a ? needQty(a, await stockTotal(a.id)) : 1),
     source: input.source ?? a?.source ?? null,
     origin: 'manual',
     status: 'open',
@@ -199,7 +200,7 @@ export async function markRunningLow(a: Article) {
     id: uuid(),
     article_id: a.id,
     free_text: null,
-    amount: a.reorder_qty,
+    amount: needQty(a, 0),
     source: a.source,
     origin: 'bald_leer',
     status: 'open',

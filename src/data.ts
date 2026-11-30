@@ -79,6 +79,11 @@ export function useData(): Data {
   }
 }
 
+/** Wie viel nachkaufen? Immer bis zum Mindestbestand auffüllen (mindestens 1). */
+export function needQty(a: Pick<Article, 'min_stock'>, have: number) {
+  return Math.max(1, Math.ceil((a.min_stock ?? 0) - have))
+}
+
 export function articlePrice(a: Article, source = a.source) {
   if (source === 'Amazon') return a.amazon_price
   if (source === 'Rewe') return a.rewe_price

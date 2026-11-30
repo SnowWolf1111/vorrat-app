@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { SOURCES, srcLabel, type Article, type Source, type StockEntry } from '../db'
-import { amazonMarkup, articleImage, entryImage, entryVariant, normalize, type Data } from '../data'
+import { amazonMarkup, articleImage, entryImage, entryVariant, needQty, normalize, type Data } from '../data'
 import { addShopping, consume, consumeEntry, deleteShopping, markRunningLow, removeBarcode, updateArticle, updateEntry } from '../actions'
 import { fmtAmount, fmtDate, fmtEur, mhdLabel, mhdState, parseMhd, vibrate } from '../format'
 import { Icon, Sheet, Stepper, Thumb, useToast } from './common'
@@ -127,7 +127,7 @@ function Detail({ article: a, data, onStockIn, onClose }: { article: Article; da
               toast(`${a.name} steht auf der Einkaufsliste`, 'ok')
             }}
           >
-            <Icon.cart /> Auf die Liste ({fmtAmount(a.reorder_qty)})
+            <Icon.cart /> Auf die Liste ({fmtAmount(needQty(a, total))})
           </button>
         </div>
       )}
@@ -280,10 +280,7 @@ function Settings({ article: a, data, onDeleted }: { article: Article; data: Dat
         <span className="field-label">Mindestbestand</span>
         <Stepper value={a.min_stock} onChange={(v) => set({ min_stock: v })} />
       </div>
-      <div className="field inline">
-        <span className="field-label">Nachkauf-Menge <span className="muted small">(so viele kommen auf die Liste)</span></span>
-        <Stepper value={a.reorder_qty} min={1} onChange={(v) => set({ reorder_qty: Math.max(1, v) })} />
-      </div>
+      <span className="hint">Fällt der Bestand unter den Mindestbestand, kommt genau die fehlende Menge auf die Einkaufsliste (z. B. Mindestbestand 3, da 1 → 2 kaufen).</span>
       <div className="field">
         <span className="field-label">Kauf bei</span>
         <SourcePicker value={{ source: a.source ?? 'Egal', alt: (a.alt_sources ?? []) as Source[] }} onChange={(v) => set({ source: v.source, alt_sources: v.alt })} />
