@@ -184,6 +184,7 @@ function ShopRow({ row: { item, article, price, deal }, data, onOpen, onStockIn 
             {item.origin === 'bald_leer' && <span className="pill soon">bald leer</span>}
             {!article && <span className="pill warn">bitte zuordnen</span>}
             {stock != null && <span>da: {fmtAmount(stock)}</span>}
+            {price != null && <span className="sub-price">{fmtEur(price)}</span>}
             {markup != null && markup <= 30 && <span className="ok-text">Amazon nur +{markup} %</span>}
             {article && allSources(article).length > 1 && <span>auch {allSources(article).filter((s) => s !== item.source).join(', ')}</span>}
             {deal && (item.source === 'Egal' || !item.source || deal.kind === 'angebot' || (article && allSources(article).includes(deal.store as Source))) && (

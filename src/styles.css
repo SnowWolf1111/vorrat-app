@@ -483,3 +483,15 @@ button.wide { width: 100%; margin-top: 8px; }
 .ai-key .steps { margin: 0; padding-left: 18px; }
 .ai-key input { padding: 10px 12px; border-radius: 12px; border: 1px solid var(--line); background: var(--surface); color: var(--text); min-width: 0; }
 .icon-btn.muted-btn { color: var(--muted); }
+
+/* Einkaufsliste am Handy: Namen ganz zeigen, Preis in die Unterzeile, kleinere Knöpfe */
+.sub-price { display: none; }
+@media (max-width: 560px) {
+  .shop-row .row-title { white-space: normal; overflow: visible; line-height: 1.25; word-break: break-word; }
+  .shop-row .row-amount.price { display: none; }
+  .shop-row .sub-price { display: inline; color: var(--text); font-weight: 600; }
+  .shop-row .icon-btn { width: 34px; height: 34px; min-width: 34px; padding: 0; }
+  .shop-row .icon-btn svg { width: 19px; height: 19px; }
+  .shop-row > .thumb { margin-left: 4px; }
+  .shop-row .row { padding-left: 4px; padding-right: 2px; }
+}
